@@ -22,10 +22,20 @@
   #hud {
     display: flex;
     gap: 24px;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
     font-size: 18px;
+    flex-wrap: wrap;
+    justify-content: center;
   }
   #hud b { color: #ffd166; }
+  #progressWrap { width: min(800px, 100%); margin: 2px 0 12px; }
+  #progressLabel { display: flex; justify-content: space-between; color: #b9c2d4; font-size: 14px; margin-bottom: 6px; }
+  #progressTrack { height: 12px; background: #0e1420; border: 1px solid #39415a; border-radius: 999px; overflow: hidden; }
+  #progressBar { height: 100%; width: 0%; background: linear-gradient(90deg, #2e7d5b, #ffd166); transition: width .25s ease; }
+  #badgeShelf { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 8px; }
+  .badgeChip { border: 1px solid #39415a; border-radius: 999px; padding: 5px 10px; color: #b9c2d4; font-size: 13px; background: #232c44; }
+  .badgeChip.done { color: #102116; background: #ffd166; border-color: #ffd166; font-weight: 700; }
+  button:focus-visible { outline: 3px solid #ffd166; outline-offset: 2px; }
   #wrap { position: relative; max-width: 100%; }
   canvas {
     display: block;
@@ -87,6 +97,12 @@
   <span>Time: <b id="time">3:00</b></span>
   <span>Badges: <b id="badges">0 / 6</b></span>
   <span>Score: <b id="score">0</b></span>
+  <span>Accuracy: <b id="accuracy">-</b></span>
+</div>
+<div id="progressWrap" aria-label="Badge progress">
+  <div id="progressLabel"><span>Conference day progress</span><span id="progressText">0 of 6 badges</span></div>
+  <div id="progressTrack"><div id="progressBar"></div></div>
+  <div id="badgeShelf"></div>
 </div>
 
 <div id="wrap">
@@ -159,6 +175,10 @@ const ctx = canvas.getContext('2d');
 const timeEl = document.getElementById('time');
 const badgesEl = document.getElementById('badges');
 const scoreEl = document.getElementById('score');
+const accuracyEl = document.getElementById('accuracy');
+const progressBarEl = document.getElementById('progressBar');
+const progressTextEl = document.getElementById('progressText');
+const badgeShelfEl = document.getElementById('badgeShelf');
 const hintEl = document.getElementById('hint');
 const feedbackEl = document.getElementById('feedback');
 const startScreen = document.getElementById('startScreen');
@@ -169,6 +189,8 @@ const questionTextEl = document.getElementById('questionText');
 const optionsEl = document.getElementById('options');
 
 let game = createGame();
+let attempts = 0;
+let correctAnswers = 0;
 let running = false;
 let lastFrame = 0;
 const keys = new Set();
@@ -195,6 +217,17 @@ function draw() {
       room.x + room.w / 2,
       room.y + 54,
     );
+    if (hasBadge(game, room.id)) {
+      ctx.beginPath();
+      ctx.arc(room.x + room.w - 24, room.y + 24, 14, 0, Math.PI * 2);
+      ctx.fillStyle = '#2e7d5b';
+      ctx.fill();
+      ctx.strokeStyle = '#123524';
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 16px system-ui, sans-serif';
+      ctx.fillText('✓', room.x + room.w - 24, room.y + 30);
+    }
   }
 
   ctx.beginPath();
@@ -217,6 +250,14 @@ function updateHud() {
   timeEl.textContent = formatTime(game.timeLeft);
   badgesEl.textContent = game.badges.length + ' / ' + ROOMS.length;
   scoreEl.textContent = String(score(game));
+  accuracyEl.textContent = attempts === 0 ? '-' : Math.round((correctAnswers / attempts) * 100) + '%';
+  const pct = Math.round((game.badges.length / ROOMS.length) * 100);
+  progressBarEl.style.width = pct + '%';
+  progressTextEl.textContent = game.badges.length + ' of ' + ROOMS.length + ' badges';
+  badgeShelfEl.innerHTML = ROOMS.map((room) => {
+    const done = hasBadge(game, room.id);
+    return '<span class="badgeChip' + (done ? ' done' : '') + '">' + (done ? '✓ ' : '') + room.name + '</span>';
+  }).join('');
 }
 
 function updateHint() {
@@ -242,7 +283,9 @@ function openQuestion(room) {
     const button = document.createElement('button');
     button.textContent = option;
     button.addEventListener('click', () => {
+      attempts += 1;
       const correct = answerQuestion(game, index);
+      if (correct) correctAnswers += 1;
       feedbackEl.textContent = correct
         ? 'Right. Badge earned for ' + room.name + '.'
         : 'Not quite. You can try this room again.';
@@ -278,7 +321,8 @@ function checkEnd() {
     text.textContent = 'The timer ran out. Final score: ' + score(game) + '.';
   }
   const names = game.badges.map((id) => roomById(id).name);
-  badges.textContent = 'Badges (' + game.badges.length + ' / 6): ' + (names.join(', ') || 'none yet');
+  const accuracy = attempts === 0 ? 'no answers yet' : Math.round((correctAnswers / attempts) * 100) + '% accuracy';
+  badges.textContent = 'Badges (' + game.badges.length + ' / 6): ' + (names.join(', ') || 'none yet') + ' · ' + accuracy + ' · ' + attempts + ' answers tried';
   endScreen.classList.remove('hidden');
   updateHint();
 }
@@ -319,6 +363,8 @@ function frame(now) {
 
 function startGame() {
   game = createGame();
+  attempts = 0;
+  correctAnswers = 0;
   feedbackEl.textContent = '';
   endScreen.classList.add('hidden');
   startScreen.classList.add('hidden');
@@ -369,6 +415,42 @@ for (const button of document.querySelectorAll('.pad button')) {
 updateHud();
 draw();
 updateHint();
+
+const demoMode = new URLSearchParams(window.location.search).get('demo');
+if (demoMode) {
+  startGame();
+  const moveToRoom = (room) => {
+    game.player.x = room.x + room.w / 2;
+    game.player.y = room.y + room.h / 2;
+  };
+  const collectRoom = (room) => {
+    moveToRoom(room);
+    const opened = tryEnterRoom(game);
+    if (opened) {
+      attempts += 1;
+      if (answerQuestion(game, room.answerIndex)) correctAnswers += 1;
+    }
+  };
+  if (demoMode === 'play') {
+    moveToRoom(ROOMS[0]);
+  } else if (demoMode === 'question') {
+    moveToRoom(ROOMS[1]);
+    const room = tryEnterRoom(game);
+    if (room) openQuestion(room);
+  } else if (demoMode === 'progress') {
+    collectRoom(ROOMS[0]);
+    collectRoom(ROOMS[1]);
+    collectRoom(ROOMS[2]);
+    moveToRoom(ROOMS[4]);
+  } else if (demoMode === 'win') {
+    for (const room of ROOMS) collectRoom(room);
+    game.timeLeft = 74;
+    checkEnd();
+  }
+  updateHud();
+  draw();
+  updateHint();
+}
 </script>
 </body>
 </html>
