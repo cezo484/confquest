@@ -51,6 +51,13 @@ test/
   game.test.js  node:test suite for src/game.js
 serve.js        zero dependency static server
 methodology.md  design and build notes, plus the JetBrains tooling plan
+ARCHITECTURE.md component and data-flow notes
+SECURITY.md     local-only security notes
+TEST_REPORT.md  latest test result and coverage
+DEMO_SCRIPT.md  video storyboard and narration text
+SUBMISSION.md   Devpost submission draft
+assets/         real screenshots from the local game
+video/          local demo video, captions, and thumbnail
 ```
 
 ## Submission notes
